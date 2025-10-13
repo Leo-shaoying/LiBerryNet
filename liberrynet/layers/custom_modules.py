@@ -35,7 +35,7 @@ class DWConv(Conv):
     def __init__(self, c1, c2, k=1, s=1, p=None, d=1, act=True, init_cfg=None): 
         super().__init__(c1, c2, k, s, p=p, g=math.gcd(c1, c2), d=d, act=act, init_cfg=init_cfg) 
 
-class SPPF(BaseModule):
+class CAM(BaseModule):
     def __init__(self, c1, c2, k=5, init_cfg=None):
         super().__init__(init_cfg)
         c_ = c1 // 2
@@ -338,7 +338,7 @@ class DySample(BaseModule):
             return self.sample(x, offset)
 
 
-class C2PSA(BaseModule):
+class PSA(BaseModule):
     def __init__(self, c1, c2, n=1, e=0.5, init_cfg=None):
         super().__init__(init_cfg)
         assert c1 == c2
