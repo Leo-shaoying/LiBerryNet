@@ -1,18 +1,13 @@
-# configs/my_model/my_model.py
-
-# 基础配置
 _base_ = [
     '../_base_/schedules/schedule_1x.py',
     '../_base_/default_runtime.py'
 ]
 
-# 1. 定义数据集信息
 data_root = '/root/workspace/Berry_dataset/'
 class_names = ('bilberries', 'cloudberries', 'crowberries', 'lingonberries')
 num_classes = 4
 metainfo = dict(classes=class_names)
 
-# 2. 定义模型
 model = dict(
     type='SingleStageDetector',
     data_preprocessor=dict(
@@ -72,7 +67,6 @@ optim_wrapper = dict(
     clip_grad=dict(max_norm=10.0, norm_type=2)
 )
 
-# 3. 定义数据处理流水线 (Pipelines)
 train_pipeline = [
     dict(type='LoadImageFromFile', backend_args=None),
     dict(type='LoadAnnotations', with_bbox=True),
@@ -90,7 +84,6 @@ test_pipeline = [
     )
 ]
 
-# 4. 定义数据加载器 (Dataloaders)
 train_dataloader = dict(
     batch_size=16,
     num_workers=8,
@@ -129,7 +122,6 @@ val_dataloader = dict(
 
 test_dataloader = val_dataloader
 
-# 5. 定义评估器 (Evaluator)
 val_evaluator = dict(
     type='CocoMetric',
     ann_file=data_root + 'Berry_val/val.json',
