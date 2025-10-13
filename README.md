@@ -14,7 +14,8 @@ Paper Link: https://arxiv.org/abs/2405.07550
 
 ## Run Instruction  
 Note:The code for this model requires execution within the mmdetection environment, thus necessitating the prior installation of the requisite runtime environment. The installation repository is located at https://github.com/open-mmlab/mmdetection, with installation instructions available at https://mmdetection.readthedocs.io/en/latest/get_started.html.  
-The model's source code is housed within the LiBerryNet folder. The configuration file path is located at: liberrynet\configs\liberrynet-wildberry.py  
+The model's source code is housed within the LiBerryNet folder. The configuration file path is located at [liberrynet/configs/liberrynet-wildberry.py](https://github.com/Leo-shaoying/LiBerryNet/blob/main/liberrynet/configs/liberrynet-wildberry.py)
+
 
 1.Train  
 
