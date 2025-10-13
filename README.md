@@ -34,7 +34,7 @@ The model's source code is housed within the LiBerryNet folder. The configuratio
 
 1.Train  
 
-`python tools/train.py configs/my_model/my_model.py`  
+`python tools/train.py configs/my_model/<your-config-file>`  
 
 2.Test  
 
