@@ -63,8 +63,15 @@ The model's source code is housed within the LiBerryNet folder. The configuratio
 ### Generalisation Ability  
 
 <p align="center">
-  <img src="images/overall.png" width="90%">
+  <img src="images/Generalisation.png" width="70%">
 </p>  
+
+### Visualisation  
+
+<p align="center">
+  <img src="images/Challenge.png" width="70%">
+</p> 
+
 
 
 
