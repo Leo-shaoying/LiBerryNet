@@ -3,7 +3,7 @@ import torch.nn as nn
 from mmengine.model import BaseModule
 from mmdet.registry import MODELS
 
-from ..layers.custom_modules import (Conv, DWConv, SPPF, C2PSA, HGStem, MRF_Block, HGBlock, AG_Unit)
+from ..layers.custom_modules import (Conv, DWConv, CAM, C2PSA, HGStem, MRF_Block, HGBlock, AG_Unit)
 
 @MODELS.register_module()
 class Hybrid_SHGNet(BaseModule):
@@ -32,7 +32,7 @@ class Hybrid_SHGNet(BaseModule):
         self.layer_17 = DWConv(128, 256, k=3, s=2, p=1, act=False)
         self.layer_18 = HGBlock(256, 128, 256, n=5, light=True, shortcut=False)
         self.layer_19 = AG_Unit(dim=256)
-        self.layer_20 = SPPF(256, 1024, k=5)
+        self.layer_20 = CAM(256, 1024, k=5)
         self.layer_21 = C2PSA(1024, 1024)
 
     def forward(self, x):
