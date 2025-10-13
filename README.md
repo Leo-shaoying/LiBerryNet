@@ -8,3 +8,19 @@ The experimental evaluation in this study is based on the publicly available Wil
 <p align="center">
   <img src="images/dataset.png" width="90%">
 </p>
+
+Dataset Link: https://huggingface.co/datasets/FBK-TeV/WildBe  
+Paper Link: https://arxiv.org/abs/2405.07550  
+
+## Run Instruction  
+Note:The code for this model requires execution within the mmdetection environment, thus necessitating the prior installation of the requisite runtime environment. The installation repository is located at https://github.com/open-mmlab/mmdetection, with installation instructions available at https://mmdetection.readthedocs.io/en/latest/get_started.html.  
+The model's source code is housed within the LiBerryNet folder. The configuration file path is located at: liberrynet\configs\liberrynet-wildberry.py  
+
+1.Train  
+
+`python tools/train.py configs/my_model/my_model.py`  
+
+2.Test  
+
+`python tools/test.py <your-config-file> <your-model-weights-file> --out <save-pickle-path>`  
+
