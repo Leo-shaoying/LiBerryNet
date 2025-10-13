@@ -3,3 +3,8 @@ Automated detection of wild berries constitutes a pivotal component of precision
 <p align="center">
   <img src="images/overall.png" width="90%">
 </p>
+## Dataset
+The experimental evaluation in this study is based on the publicly available WildBerry dataset, the first benchmark of wild berry images collected using drones in unstructured environments such as Finnish forests and peatlands. The dataset comprises 3,516 images preprocessed to 528×396 pixels, containing 18,468 annotated bounding boxes for four berry species: Cloudberry, Bilberry, Lingonberry, and Crowberry, as illustrated below.
+<p align="center">
+  <img src="images/dataset.png" width="90%">
+</p>
