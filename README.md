@@ -8,7 +8,7 @@ Automated detection of wild berries constitutes a pivotal component of precision
 
 The experimental evaluation in this study is based on the publicly available WildBerry dataset, the first benchmark of wild berry images collected using drones in unstructured environments such as Finnish forests and peatlands. The dataset comprises 3,516 images preprocessed to 528×396 pixels, containing 18,468 annotated bounding boxes for four berry species: Cloudberry, Bilberry, Lingonberry, and Crowberry, as illustrated below.
 <p align="center">
-  <img src="images/dataset.png" width="90%">
+  <img src="images/dataset.png" width="60%">
 </p>
 
 Dataset Link: https://huggingface.co/datasets/FBK-TeV/WildBe  
@@ -61,15 +61,17 @@ The model's source code is housed within the LiBerryNet folder. The configuratio
 | LiBerryNet (Ours) | 52.78 | 0.69 | 1.6 | 1.8 |  
 
 ### Generalisation Ability  
+The figure below presents visualised qualitative results that further elucidate the origins of this advantage. The [Field-Blueberry](https://www.kaggle.com/datasets/zhengkunli3969/blueberry-detection-dataset) dataset introduces open farmland scenarios markedly distinct from the woodland environments in which the model was originally trained, while the [RaspberrySet](https://zenodo.org/records/7014728) dataset introduces an entirely new berry category and its varying stages of ripeness. LiBerryNet's robust performance in unfamiliar environments conclusively demonstrates that the model has successfully learned generalisable feature representations rather than merely overfitting to training data, heralding its broad prospects for practical deployment.  
 
 <p align="center">
-  <img src="images/Generalisation.png" width="70%">
+  <img src="images/Generalisation.png" width="90%">
 </p>  
 
 ### Visualisation  
+The heatmap provides visual confirmation of LiBerryNet's superiority in challenging scenarios. When confronted with leaf occlusion or densely clustered small objects, the baseline model exhibits diffuse activation regions that fail to focus precisely. In contrast, LiBerryNet's heatmap displays highly concentrated bright spots accurately centred on the target. Similarly, in overexposed scenes, the baseline model is noticeably disrupted by bright areas. In contrast, LiBerryNet effectively suppresses background illumination noise, firmly anchoring attention on the berry targets. In low-light scenarios where the baseline model struggles to generate meaningful activation regions, our model consistently produces clear, distinct activation hotspots, accurately pinpointing the targets.  
 
 <p align="center">
-  <img src="images/Challenge.png" width="70%">
+  <img src="images/Challenge.png" width="90%">
 </p> 
 
 
