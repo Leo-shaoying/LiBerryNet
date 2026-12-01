@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*.so
+.DS_Store
+.idea/
+.vscode/
+work_dirs/
+outputs/
+*.pth
+*.pt
+*.onnx
+data/

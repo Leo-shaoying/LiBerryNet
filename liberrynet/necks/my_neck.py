@@ -1,18 +1,42 @@
-import torch
 import torch.nn as nn
 from mmengine.model import BaseModule
 from mmdet.registry import MODELS
 
-from ..layers.custom_modules import (MRF_Block, DCRM, DySample, Multiply, Add, Conv)
+from ..layers.custom_modules import Add, DCRM, DySample, MRF_Block, Multiply
+
 
 @MODELS.register_module()
 class LightNeck(BaseModule):
-    def __init__(self,
-                 in_channels,
-                 out_channels=256,
-                 init_cfg=None):
+    """Lightweight Bi-directional Gated Feature Pyramid Neck (Light Neck).
+
+    Integrates DySample dynamic upsampling and DCRM-guided gated residual fusion
+    across three multi-scale feature levels (P3, P4, P5).
+
+    Args:
+        in_channels (list[int]): Input channels from backbone [P3, P4, P5] (default: [16, 32, 256]).
+        out_channels (int): Unified neck output channel width (default: 72).
+        depth_multiple (float): Repeat scaling factor for MRF_Block units (default: 0.50).
+        mrf_act (str): Activation inside MRF units ('prelu' or 'silu', default: 'prelu').
+        init_cfg (dict, optional): MMDetection weight initialization config.
+    """
+
+    def __init__(
+        self,
+        in_channels=(16, 32, 256),
+        out_channels=72,
+        depth_multiple=0.50,
+        mrf_act='prelu',
+        init_cfg=None,
+    ):
         super().__init__(init_cfg)
-        
+
+        def dp(n):
+            return max(round(n * depth_multiple), 1) if n > 1 else n
+
+        n_td = dp(2)
+        n_bu = dp(3)
+
+        # Top-down pathway: P5 -> P4 -> P3
         self.layer_22 = DCRM(in_channels[2])
         self.layer_23 = nn.Conv2d(in_channels[2], out_channels, 1)
         self.layer_24 = DySample(out_channels, scale=2, style='lp')
@@ -22,7 +46,7 @@ class LightNeck(BaseModule):
         self.layer_27 = DCRM(out_channels, ratio=4, flag=False)
         self.layer_28 = Multiply()
         self.layer_29 = Add()
-        self.layer_30 = MRF_Block(out_channels, out_channels, n=2, shortcut=False)
+        self.layer_30 = MRF_Block(out_channels, out_channels, n=n_td, shortcut=False, act=mrf_act)
 
         self.layer_31 = DySample(out_channels, scale=2, style='lp')
         self.layer_32 = DCRM(in_channels[0])
@@ -30,62 +54,50 @@ class LightNeck(BaseModule):
         self.layer_34 = DCRM(out_channels, ratio=4, flag=False)
         self.layer_35 = Multiply()
         self.layer_36 = Add()
-        self.layer_37 = MRF_Block(out_channels, out_channels, n=2, shortcut=False)
-        
+        self.layer_37 = MRF_Block(out_channels, out_channels, n=n_td, shortcut=False, act=mrf_act)
+
+        # Bottom-up pathway: P3 -> P4 -> P5
         self.layer_38 = nn.Conv2d(out_channels, out_channels, 3, 2, 1)
         self.layer_39 = DCRM(out_channels)
         self.layer_40 = nn.Conv2d(out_channels, out_channels, 1)
         self.layer_41 = DCRM(out_channels, ratio=4, flag=False)
         self.layer_42 = Multiply()
         self.layer_43 = Add()
-        self.layer_44 = MRF_Block(out_channels, out_channels, n=3, shortcut=False)
-        
+        self.layer_44 = MRF_Block(out_channels, out_channels, n=n_bu, shortcut=False, act=mrf_act)
+
         self.layer_45 = nn.Conv2d(out_channels, out_channels, 3, 2, 1)
         self.layer_46 = DCRM(out_channels)
         self.layer_47 = nn.Conv2d(out_channels, out_channels, 1)
         self.layer_48 = DCRM(out_channels, ratio=4, flag=False)
         self.layer_49 = Multiply()
         self.layer_50 = Add()
-        self.layer_51 = MRF_Block(out_channels, out_channels, n=3, shortcut=False)
+        self.layer_51 = MRF_Block(out_channels, out_channels, n=n_bu, shortcut=False, act=mrf_act)
 
     def forward(self, inputs):
-        feat_l7, feat_l14, feat_l21 = inputs
-        
-        outputs = {}
-        
-        l22_out = self.layer_22(feat_l21)
-        outputs[23] = self.layer_23(l22_out)
-        outputs[24] = self.layer_24(outputs[23])
-        
-        l25_out = self.layer_25(feat_l14)
-        l26_out = self.layer_26(l25_out)
-        l27_out = self.layer_27(outputs[24])
-        l28_out = self.layer_28([l27_out, l26_out])
-        l29_out = self.layer_29([l28_out, outputs[24]])
-        outputs[30] = self.layer_30(l29_out)
+        feat_p3, feat_p4, feat_p5 = inputs
 
-        outputs[31] = self.layer_31(outputs[24])
-        l32_out = self.layer_32(feat_l7)
-        l33_out = self.layer_33(l32_out)
-        l34_out = self.layer_34(outputs[31])
-        l35_out = self.layer_35([l34_out, l33_out])
-        l36_out = self.layer_36([l35_out, outputs[31]])
-        outputs[37] = self.layer_37(l36_out)
-        
-        outputs[38] = self.layer_38(outputs[37])
-        l39_out = self.layer_39(outputs[30])
-        l40_out = self.layer_40(l39_out)
-        l41_out = self.layer_41(outputs[38])
-        l42_out = self.layer_42([l41_out, l40_out])
-        l43_out = self.layer_43([l42_out, outputs[38]])
-        outputs[44] = self.layer_44(l43_out)
-        
-        outputs[45] = self.layer_45(outputs[38])
-        l46_out = self.layer_46(outputs[23])
-        l47_out = self.layer_47(l46_out)
-        l48_out = self.layer_48(outputs[45])
-        l49_out = self.layer_49([l48_out, l47_out])
-        l50_out = self.layer_50([l49_out, outputs[45]])
-        outputs[51] = self.layer_51(l50_out)
+        # Top-down
+        m5 = self.layer_23(self.layer_22(feat_p5))
+        up_p4 = self.layer_24(m5)
 
-        return (outputs[37], outputs[44], outputs[51])
+        p4_proj = self.layer_26(self.layer_25(feat_p4))
+        p4_gate = self.layer_27(up_p4)
+        m4 = self.layer_30(self.layer_29([self.layer_28([p4_gate, p4_proj]), up_p4]))
+
+        up_p3 = self.layer_31(up_p4)
+        p3_proj = self.layer_33(self.layer_32(feat_p3))
+        p3_gate = self.layer_34(up_p3)
+        f3 = self.layer_37(self.layer_36([self.layer_35([p3_gate, p3_proj]), up_p3]))
+
+        # Bottom-up
+        dn_p4 = self.layer_38(f3)
+        m4_proj = self.layer_40(self.layer_39(m4))
+        dn_p4_gate = self.layer_41(dn_p4)
+        f4 = self.layer_44(self.layer_43([self.layer_42([dn_p4_gate, m4_proj]), dn_p4]))
+
+        dn_p5 = self.layer_45(dn_p4)
+        m5_proj = self.layer_47(self.layer_46(m5))
+        dn_p5_gate = self.layer_48(dn_p5)
+        f5 = self.layer_51(self.layer_50([self.layer_49([dn_p5_gate, m5_proj]), dn_p5]))
+
+        return (f3, f4, f5)

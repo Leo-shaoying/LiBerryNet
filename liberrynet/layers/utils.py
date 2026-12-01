@@ -1,67 +1,10 @@
 import torch
 
 
-# ---------------------- dist2bbox ----------------------
-@torch.no_grad()
-def dist2bbox(dist, priors, xywh=True):
-    """
-    Convert distances (l,t,r,b) from a center prior to bbox.
-    Args:
-        dist:   Tensor (N,4) = [l,t,r,b]  (in the same units as priors)
-        priors: Tensor (N,2) = [cx,cy]
-        xywh:   if True, return (cx,cy,w,h); else (x1,y1,x2,y2)
-    """
-    cxcy = priors
-    lt = dist[:, 0:2]
-    rb = dist[:, 2:4]
-    x1y1 = cxcy - lt
-    x2y2 = cxcy + rb
-    if xywh:
-        wh = (x2y2 - x1y1).clamp(min=0.0)
-        ctr = (x1y1 + x2y2) * 0.5
-        return torch.cat([ctr, wh], dim=1)
-    else:
-        return torch.cat([x1y1, x2y2], dim=1)
-
-
-# ---------------------- make_anchors ----------------------
-@torch.no_grad()
-def make_anchors(feats, strides, grid_cell_offset: float = 0.5, device=None):
-    mlvl_priors = []
-    mlvl_strides = []
-
-    for i, fm in enumerate(feats):
-        if isinstance(fm, (tuple, list)):
-            H, W = int(fm[0]), int(fm[1])
-        else:
-            H, W = int(fm.shape[-2]), int(fm.shape[-1])
-
-        s = strides[i][0] if isinstance(strides[i], (tuple, list)) else int(strides[i])
-        dev = device if device is not None else (fm.device if torch.is_tensor(fm) else 'cpu')
-
-        yv, xv = torch.meshgrid(
-            torch.arange(H, device=dev),
-            torch.arange(W, device=dev),
-            indexing='ij'
-        )
-
-        cx = (xv.to(torch.float32) + grid_cell_offset)
-        cy = (yv.to(torch.float32) + grid_cell_offset)
-        priors = torch.stack([cx, cy], dim=-1).reshape(-1, 2)  
-
-        stride_tensor = torch.full((H * W, 1), float(s), device=dev, dtype=torch.float32)
-
-        mlvl_priors.append(priors)
-        mlvl_strides.append(stride_tensor)
-
-    return mlvl_priors, mlvl_strides
-
-
-# ---------------------- NMS backends ----------------------
 def _nms_mmcv(boxes, scores, iou_thr):
-    """Try mmcv NMS, fallback if not available."""
+    """Try mmcv NMS; return None if unavailable."""
     try:
-        from mmcv.ops import nms as mmcv_nms  # mmcv>=2
+        from mmcv.ops import nms as mmcv_nms  # mmcv >= 2.0
         dets, keep = mmcv_nms(boxes, scores, iou_thr)
         return dets[:, :4], dets[:, 4], keep
     except Exception:
@@ -69,71 +12,94 @@ def _nms_mmcv(boxes, scores, iou_thr):
 
 
 def _nms_torchvision(boxes, scores, iou_thr):
+    """Fallback to torchvision NMS."""
     from torchvision.ops import nms as tv_nms
     keep = tv_nms(boxes, scores, iou_thr)
     return boxes[keep], scores[keep], keep
+
+
+def _nms_pure_torch(boxes, scores, iou_thr):
+    """Pure PyTorch NMS fallback when neither mmcv nor torchvision ops are available."""
+    order = scores.argsort(descending=True)
+    keep = []
+    while order.numel() > 0:
+        i = order[0].item()
+        keep.append(i)
+        if order.numel() == 1:
+            break
+        rest = order[1:]
+        xx1 = torch.maximum(boxes[i, 0], boxes[rest, 0])
+        yy1 = torch.maximum(boxes[i, 1], boxes[rest, 1])
+        xx2 = torch.minimum(boxes[i, 2], boxes[rest, 2])
+        yy2 = torch.minimum(boxes[i, 3], boxes[rest, 3])
+        inter = (xx2 - xx1).clamp(min=0) * (yy2 - yy1).clamp(min=0)
+        area_i = (boxes[i, 2] - boxes[i, 0]).clamp(min=0) * (boxes[i, 3] - boxes[i, 1]).clamp(min=0)
+        area_r = (boxes[rest, 2] - boxes[rest, 0]).clamp(min=0) * (boxes[rest, 3] - boxes[rest, 1]).clamp(min=0)
+        iou = inter / (area_i + area_r - inter + 1e-7)
+        order = rest[iou <= iou_thr]
+    keep_t = torch.tensor(keep, device=boxes.device, dtype=torch.long)
+    return boxes[keep_t], scores[keep_t], keep_t
 
 
 def batched_nms(bboxes, scores, labels, nms_cfg):
     if bboxes.numel() == 0:
         return bboxes, scores, bboxes.new_zeros((0,), dtype=torch.long)
 
-    iou_thr = float(nms_cfg.get('iou_threshold', 0.5))
-
+    iou_thr = float(nms_cfg.get('iou_threshold', 0.7))
     max_coord = bboxes.max()
-    offsets = labels.to(bboxes) * (max_coord + 1)
+    offsets = labels.to(bboxes) * (max_coord + 1.0)
     boxes_for_nms = bboxes + offsets[:, None]
 
     out = _nms_mmcv(boxes_for_nms, scores, iou_thr)
     if out is None:
-        boxes_keep, scores_keep, keep = _nms_torchvision(boxes_for_nms, scores, iou_thr)
-        bboxes_keep = bboxes[keep]
-        return bboxes_keep, scores_keep, keep
+        try:
+            _, scores_keep, keep = _nms_torchvision(boxes_for_nms, scores, iou_thr)
+        except Exception:
+            _, scores_keep, keep = _nms_pure_torch(boxes_for_nms, scores, iou_thr)
     else:
-        boxes_keep, scores_keep, keep = out
-        bboxes_keep = bboxes[keep]
-        return bboxes_keep, scores_keep, keep
+        _, scores_keep, keep = out
+
+    return bboxes[keep], scores_keep, keep
 
 
-# ---------------------- multiclass_nms ----------------------
-def multiclass_nms(bboxes,
-                   scores,
-                   score_thr: float = 0.05,
-                   nms_cfg: dict = None,
-                   max_num: int = 100):
-    assert bboxes.dim() == 2 and bboxes.size(1) == 4, 'bboxes must be (N,4)'
-    assert scores.dim() == 2, 'scores should be (N, C)'
+def multiclass_nms(
+    bboxes,
+    scores,
+    score_thr: float = 0.001,
+    nms_cfg: dict = None,
+    max_num: int = 300,
+):
+    """Class-aware NMS returning (dets[K, 5], labels[K])."""
+    assert bboxes.dim() == 2 and bboxes.size(1) == 4, 'bboxes must be (N, 4)'
+    assert scores.dim() == 2, 'scores must be (N, C)'
 
-    N, C = scores.shape
+    _, num_classes = scores.shape
     if nms_cfg is None:
-        nms_cfg = dict(type='nms', iou_threshold=0.5)
+        nms_cfg = dict(type='nms', iou_threshold=0.7)
 
     scores_flat = scores.reshape(-1)
     valid_mask = scores_flat > float(score_thr)
-    num_valid = int(valid_mask.sum().item())
-    if num_valid == 0:
-        empty = bboxes.new_zeros((0, 5))
-        labels = bboxes.new_zeros((0,), dtype=torch.long)
-        return empty, labels
+    if not valid_mask.any():
+        return bboxes.new_zeros((0, 5)), bboxes.new_zeros((0,), dtype=torch.long)
 
-    inds = torch.nonzero(valid_mask, as_tuple=False).squeeze(1)  # (num_valid,)
-    box_inds = (inds // C).to(torch.long)  # (num_valid,)
-    cls_inds = (inds % C).to(torch.long)   # (num_valid,)
+    inds = torch.nonzero(valid_mask, as_tuple=False).squeeze(1)
+    box_inds = (inds // num_classes).to(torch.long)
+    cls_inds = (inds % num_classes).to(torch.long)
 
-    scores_keep = scores_flat[valid_mask]          # (num_valid,)
-    bboxes_keep = bboxes[box_inds]                 # (num_valid, 4)
-    labels_keep = cls_inds                         # (num_valid,)
+    scores_keep = scores_flat[valid_mask]
+    bboxes_keep = bboxes[box_inds]
+    labels_keep = cls_inds
 
     bboxes_nms, scores_nms, keep = batched_nms(
         bboxes_keep, scores_keep, labels_keep, nms_cfg
     )
 
-    dets = torch.cat([bboxes_nms, scores_nms[:, None]], dim=1)  # (K,5)
-    if dets.size(0) > max_num:
+    dets = torch.cat([bboxes_nms, scores_nms[:, None]], dim=1)
+    labels_out = labels_keep[keep]
+
+    if max_num > 0 and dets.size(0) > max_num:
         topk = torch.topk(dets[:, -1], k=max_num, dim=0).indices
         dets = dets[topk]
-        labels_keep = labels_keep[keep][topk]
-    else:
-        labels_keep = labels_keep[keep]
+        labels_out = labels_out[topk]
 
-    return dets, labels_keep.to(torch.long)
+    return dets, labels_out.to(torch.long)
